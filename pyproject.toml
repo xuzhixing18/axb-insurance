@@ -1,0 +1,14 @@
+[project]
+name = "xl-insurance"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "asyncpg>=0.30.0",
+    "colorama>=0.4.6",
+    "fastapi>=0.168.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "structlog>=26.1.0",
+    "uvicorn>=0.56.0",
+]
