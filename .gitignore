@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+*.pyc
 
 # 测试产物
 test_download.*
@@ -25,3 +26,11 @@ data/
 .env
 .env.local
 .env.*.local
+
+# 前端
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
