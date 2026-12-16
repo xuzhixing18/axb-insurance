@@ -6,6 +6,7 @@ dependencies = [
     "asyncpg>=0.30.0",
     "colorama>=0.4.6",
     "fastapi>=0.168.0",
+    "ipykernel>=7.4.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",

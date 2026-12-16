@@ -36,6 +36,9 @@ async def root() -> dict[str, str]:
         "docs": "/docs",
     }
 
+from app.modules.product.router import router as product_router
+app.include_router(product_router)
+
 
 @app.get("/health", summary="健康监测接口")
 async def health_check() -> dict[str,str]:
