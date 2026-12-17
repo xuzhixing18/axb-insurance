@@ -37,9 +37,9 @@ class AuthService:
     ) -> TokenResponse:
         """注册新用户（注册成功即视为已登录，直接返回令牌）。"""
         async with self.session.begin():
-            if await self.repo.by_username(username):
+            if await self.repo.query_by_username(username):
                 raise ConflictError(code=USERNAME_TAKEN, message="用户名已被占用")
-            if await self.repo.by_email(email):
+            if await self.repo.query_by_email(email):
                 raise ConflictError(code=EMAIL_TAKEN, message="邮箱已被注册")
 
             user = User(
@@ -56,7 +56,7 @@ class AuthService:
 
     async def login(self, username: str, password: str) -> TokenResponse:
         """登录：校验用户名密码，成功返回令牌。"""
-        user = await self.repo.by_username(username)
+        user = await self.repo.query_by_username(username)
         # 统一错误信息，不区分"用户不存在"与"密码错误"，防止用户名枚举攻击
         if user is None or not verify_password(password, user.password_hash):
             raise UnauthorizedError(code=INVALID_CREDENTIALS, message="用户名或密码错误")

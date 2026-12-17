@@ -10,15 +10,15 @@ class UserRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def by_username(self, username: str) -> User | None:
+    async def query_by_username(self, username: str) -> User | None:
         """按登录用户名查询"""
         return await self.session.scalar(select(User).where(User.username == username))
 
-    async def by_email(self, email: str) -> User | None:
+    async def query_by_email(self, email: str) -> User | None:
         """按邮箱查询"""
         return await self.session.scalar(select(User).where(User.email == email))
 
-    async def by_id(self, user_id: int) -> User | None:
+    async def query_by_id(self, user_id: int) -> User | None:
         """按主键查询"""
         return await self.session.scalar(select(User).where(User.id == user_id))
 

@@ -36,7 +36,7 @@ async def get_current_user(
     """
     token = _extract_bearer_token(authorization)
     user_id = decode_access_token(token)
-    user = await UserRepository(session).by_id(user_id)
+    user = await UserRepository(session).query_by_id(user_id)
     # 结束查询自动开启的隐式事务（autobegin）：本依赖与业务 service 共用同一个
     # 请求级 session，若不结束，后续 service 的 session.begin() 会报
     # InvalidRequestError（A transaction is already begun on this Session）
