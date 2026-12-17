@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 
 import { AdvisorPage } from './AdvisorPage';
 import { ApplicationPage } from './ApplicationPage';
-import { clearSession, readSession, saveSession } from './auth';
+import { ApiError, fetchMe } from './api';
+import { clearSession, readCachedUser, readToken, saveCachedUser } from './auth';
 import { HomePage } from './HomePage';
 import type { AuthSession } from './types';
 
@@ -22,7 +23,11 @@ function applyPath(target: { productId: string; planId: string; itemId: string }
 
 export default function App() {
   const [path, setPath] = useState(window.location.pathname);
-  const [session, setSession] = useState<AuthSession | null>(() => readSession());
+  const [session, setSession] = useState<AuthSession | null>(() => {
+    if (!readToken()) return null;
+    const user = readCachedUser();
+    return user ? { user } : null;
+  });
 
   useEffect(() => {
     const updatePath = () => setPath(window.location.pathname);
@@ -30,8 +35,25 @@ export default function App() {
     return () => window.removeEventListener('popstate', updatePath);
   }, []);
 
+  // 启动时若本地存在 token，则调用 /auth/me 校验并刷新用户信息；
+  // token 失效（401）时清除本地登录状态，走未登录流程
+  useEffect(() => {
+    if (!readToken()) return;
+    fetchMe()
+      .then((user) => {
+        saveCachedUser(user);
+        setSession({ user });
+      })
+      .catch((reason) => {
+        if (reason instanceof ApiError && reason.status === 401) {
+          clearSession();
+          setSession(null);
+        }
+      });
+  }, []);
+
   function authenticated(nextSession: AuthSession) {
-    saveSession(nextSession);
+    saveCachedUser(nextSession.user);
     setSession(nextSession);
   }
 

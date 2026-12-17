@@ -2,9 +2,12 @@ import type {
   ChatHistory,
   ChatThread,
   InsuranceCategory,
+  LoginResponse,
   PlanInterrupt,
   Product,
+  UserSummary,
 } from './types';
+import { readToken } from './auth';
 
 export const API_BASE = '/api/v1';
 
@@ -16,6 +19,12 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+/** 已登录时返回 Authorization 头；未登录返回空对象（由后端返回 401） */
+function authHeaders(): Record<string, string> {
+  const token = readToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -36,7 +45,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 async function authorizedBusinessRequest<T>(
   path: string,
-  userId: number,
   init?: RequestInit,
 ): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -44,13 +52,13 @@ async function authorizedBusinessRequest<T>(
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      'x-user-id': String(userId),
+      ...authHeaders(),
       ...init?.headers,
     },
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new ApiError(error?.message ?? '璇锋眰澶辫触锛岃绋嶅悗閲嶈瘯', response.status);
+    throw new ApiError(error?.message ?? '请求失败，请稍后重试', response.status);
   }
   if (response.status === 204) {
     return undefined as T;
@@ -60,14 +68,13 @@ async function authorizedBusinessRequest<T>(
 
 async function agentRequest<T>(
   path: string,
-  userId: number,
   init?: RequestInit,
 ): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
-      'x-user-id': String(userId),
+      ...authHeaders(),
       ...init?.headers,
     },
   });
@@ -120,6 +127,56 @@ function normalizeProduct(payload: ProductPayload): Product {
   };
 }
 
+interface UserPayload {
+  id: number;
+  username: string;
+  email: string;
+  display_name: string | null;
+}
+
+/** 后端返回 snake_case 的 display_name，统一转换成前端 camelCase 的 displayName */
+function normalizeUser(payload: UserPayload): UserSummary {
+  return {
+    id: payload.id,
+    username: payload.username,
+    email: payload.email,
+    displayName: payload.display_name,
+  };
+}
+
+interface LoginResponsePayload {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: UserPayload;
+}
+
+export async function login(username: string, password: string): Promise<LoginResponse> {
+  const result = await request<LoginResponsePayload>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  return { ...result, user: normalizeUser(result.user) };
+}
+
+export async function register(payload: {
+  username: string;
+  email: string;
+  password: string;
+  display_name?: string;
+}): Promise<LoginResponse> {
+  const result = await request<LoginResponsePayload>('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return { ...result, user: normalizeUser(result.user) };
+}
+
+export async function fetchMe(): Promise<UserSummary> {
+  const user = await request<UserPayload>('/auth/me', { headers: authHeaders() });
+  return normalizeUser(user);
+}
+
 export async function listProducts(
   category: InsuranceCategory | 'all',
   signal?: AbortSignal,
@@ -134,59 +191,48 @@ export async function listProducts(
   return Array.isArray(products) ? products.map(normalizeProduct) : [];
 }
 
-export function markPlanItemInsured(
-  userId: number,
-  planId: string,
-  itemId: string,
-): Promise<unknown> {
+export function markPlanItemInsured(planId: string, itemId: string): Promise<unknown> {
   return authorizedBusinessRequest<unknown>(
     `/insurance-plans/${encodeURIComponent(planId)}/items/${encodeURIComponent(itemId)}/insured`,
-    userId,
     { method: 'PATCH' },
   );
 }
 
-export function getInsurancePlan(userId: number, planId: string): Promise<unknown> {
+export function getInsurancePlan(planId: string): Promise<unknown> {
   return authorizedBusinessRequest<unknown>(
     `/insurance-plans/${encodeURIComponent(planId)}`,
-    userId,
   );
 }
 
-export function listChatThreads(userId: number): Promise<ChatThread[]> {
-  return agentRequest<ChatThread[]>('/chat-threads', userId);
+export function listChatThreads(): Promise<ChatThread[]> {
+  return agentRequest<ChatThread[]>('/chat-threads');
 }
 
-export function createChatThread(userId: number, title = '保险咨询'): Promise<ChatThread> {
-  return agentRequest<ChatThread>('/chat-threads', userId, {
+export function createChatThread(title = '保险咨询'): Promise<ChatThread> {
+  return agentRequest<ChatThread>('/chat-threads', {
     method: 'POST',
     body: JSON.stringify({ title }),
   });
 }
 
-export function getChatHistory(userId: number, threadId: string): Promise<ChatHistory> {
-  return agentRequest<ChatHistory>(`/chat-threads/${threadId}/messages`, userId);
+export function getChatHistory(threadId: string): Promise<ChatHistory> {
+  return agentRequest<ChatHistory>(`/chat-threads/${threadId}/messages`);
 }
 
-export function renameChatThread(
-  userId: number,
-  threadId: string,
-  title: string,
-): Promise<ChatThread> {
-  return agentRequest<ChatThread>(`/chat-threads/${threadId}`, userId, {
+export function renameChatThread(threadId: string, title: string): Promise<ChatThread> {
+  return agentRequest<ChatThread>(`/chat-threads/${threadId}`, {
     method: 'PATCH',
     body: JSON.stringify({ title }),
   });
 }
 
-export async function deleteChatThread(userId: number, threadId: string): Promise<void> {
-  await agentRequest<void>(`/chat-threads/${threadId}`, userId, {
+export async function deleteChatThread(threadId: string): Promise<void> {
+  await agentRequest<void>(`/chat-threads/${threadId}`, {
     method: 'DELETE',
   });
 }
 
 export async function streamChat(
-  userId: number,
   threadId: string,
   input: { message?: string; decision?: Record<string, unknown> },
   handlers: {
@@ -199,7 +245,7 @@ export async function streamChat(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-user-id': String(userId),
+      ...authHeaders(),
     },
     body: JSON.stringify({ thread_id: threadId, ...input }),
   });

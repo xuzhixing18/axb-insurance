@@ -27,6 +27,14 @@ export interface AuthSession {
   user: UserSummary;
 }
 
+/** 登录/注册成功后的令牌与用户信息（与后端 TokenResponse 对应） */
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: UserSummary;
+}
+
 export interface ChatThread {
   id: string;
   title: string;
