@@ -71,11 +71,21 @@ class LoggingSettings(EnvSettings):
     """日志相关配置"""
     level: str = Field(alias="LOGGING_LEVEL", default="INFO") # 可选值：DEBUG、INFO、WARNING、ERROR、CRITICAL
 
+class AuthSettings(EnvSettings):
+    """认证相关配置"""
+    jwt_secret: str = Field(alias="JWT_SECRET", description="JWT 签名密钥，生产环境必须使用强随机值（至少 32 字节）")
+    jwt_algorithm: str = Field(alias="JWT_ALGORITHM", default="HS256", description="JWT 签名算法")
+    access_token_expire_minutes: int = Field(
+        alias="ACCESS_TOKEN_EXPIRE_MINUTES", default=120,
+        description="access token 有效期（分钟）"
+    )
+
 class Settings(BaseSettings):
     app: AppSettings = Field(default_factory=AppSettings)
     db: DatabaseSettings = Field(default_factory=DatabaseSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
 
 # 项目启动直接初始化
 settings = Settings()

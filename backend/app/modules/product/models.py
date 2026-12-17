@@ -15,7 +15,6 @@ class Product(Base, CreateAtMixin, UpdateAtMixin):
     category: Mapped[int] = mapped_column(
         SMALLINT(),
         comment="产品分类,1:医疗险,2:重疾险,3:寿险,4:意外险",
-        server_default="3"
     )
     insurer: Mapped[str] = mapped_column(String(120), comment="保险公司")
     image_url: Mapped[str | None] = mapped_column(Text, comment="产品图片地址")

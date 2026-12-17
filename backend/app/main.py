@@ -24,7 +24,7 @@ async def lifespan(app:FastAPI):
     try:
         await check_database()
         checkpointer = await init_checkpointer()
-        # 初始化保险顾问Agent
+        # 初始化保险顾问Agent,将其保存到FastAPI的全局State中,任何进入FastAPI的请求都共享该State
         app.state.agent = init_insurance_advisor(checkpointer)
         yield
     finally:
@@ -55,8 +55,10 @@ async def health_check() -> dict[str,str]:
 
 # 全局异常处理器已通过 exception_handlers 构造参数注入
 # （见 app.core.error_handlers），覆盖业务异常、HTTP异常、参数校验与未知异常兜底
+from app.modules.auth.router import router as auth_router
 from app.modules.product.router import router as product_router
 from app.modules.chat_threads.router import router as chat_router
+app.include_router(auth_router)
 app.include_router(product_router)
 app.include_router(chat_router)
 

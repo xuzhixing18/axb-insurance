@@ -15,3 +15,10 @@ HTTP_ERROR = "HTTP_ERROR"                    # 其他框架层 HTTP 异常
 
 # ---- 会话模块（chat_threads）----
 CHAT_THREAD_NOT_FOUND = "CHAT_THREAD_NOT_FOUND"  # 会话不存在或不属于当前用户
+
+# ---- 认证模块（auth）----
+INVALID_CREDENTIALS = "INVALID_CREDENTIALS"  # 用户名或密码错误（登录失败统一返回，防用户枚举）
+USERNAME_TAKEN = "USERNAME_TAKEN"            # 用户名已被占用
+EMAIL_TAKEN = "EMAIL_TAKEN"                  # 邮箱已被注册
+TOKEN_EXPIRED = "TOKEN_EXPIRED"              # access token 已过期
+TOKEN_INVALID = "TOKEN_INVALID"              # access token 非法（缺失/格式/签名错误）
