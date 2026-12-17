@@ -13,7 +13,7 @@ SYSTEM_PROMPT = """
 当用户询问保险条款问题时，必须调用工具查询条款，然后根据条款回答，不能自己编造。
 """
 
-def init_insurance_agent(checkpointer: AsyncPostgresSaver):
+def init_insurance_advisor(checkpointer: AsyncPostgresSaver):
     """初始化保险顾问Agent"""
 
     # 1.初始化模型

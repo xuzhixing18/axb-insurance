@@ -57,9 +57,12 @@ async def health_check() -> dict[str,str]:
 # （见 app.core.error_handlers），覆盖业务异常、HTTP异常、参数校验与未知异常兜底
 from app.modules.auth.router import router as auth_router
 from app.modules.product.router import router as product_router
-from app.modules.chat_threads.router import router as chat_router
+from app.modules.chat_threads.router import router as chat_threads_router
+from app.modules.chat.router import router as chat_router
+
 app.include_router(auth_router)
 app.include_router(product_router)
+app.include_router(chat_threads_router)
 app.include_router(chat_router)
 
 # Windows 下 Psycopg 的异步连接不能运行在 ProactorEventLoop 上，必须使用 SelectorEventLoop。

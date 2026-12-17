@@ -257,16 +257,22 @@ export async function streamChat(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const parts = buffer.split(/\r?\n\r?\n/);
-    buffer = parts.pop() ?? '';
-    parts.forEach((eventText) => handleSseEvent(eventText, handlers));
-  }
-  if (buffer.trim()) {
-    handleSseEvent(buffer, handlers);
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() ?? '';
+      parts.forEach((eventText) => handleSseEvent(eventText, handlers));
+    }
+    if (buffer.trim()) {
+      handleSseEvent(buffer, handlers);
+    }
+  } catch (error) {
+    // 解析到 error 事件或调用方主动 abort 时，取消读取以释放后端流连接
+    await reader.cancel();
+    throw error;
   }
 }
 
@@ -293,6 +299,10 @@ function handleSseEvent(
     const interrupt = parseInterrupt(data);
     if (interrupt) handlers.onInterrupt?.(interrupt);
     return;
+  }
+  if (event === 'error') {
+    const payload = parseJsonLike(data) as { message?: string } | null;
+    throw new ApiError(payload?.message ?? '生成回答失败，请稍后重试', 502);
   }
   if (event === 'additional_info') {
     handlers.onAdditionalInfo?.(parseJsonLike(data) ?? data);
