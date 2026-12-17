@@ -31,7 +31,7 @@ class ChatThreadService:
         async with self.session.begin():
             chat_thread = await self.repo.check_owner(thread_id, user_id)
             if not chat_thread:
-                raise ChatThreadsNotFoundError
+                raise ChatThreadsNotFoundError(thread_id)
             chat_thread.title = title
 
             await self.session.flush()
@@ -43,5 +43,5 @@ class ChatThreadService:
         async with self.session.begin():
             chat_thread = await self.repo.check_owner(thread_id, user_id)
             if not chat_thread:
-                raise ChatThreadsNotFoundError
+                raise ChatThreadsNotFoundError(thread_id)
             await self.repo.delete(chat_thread)

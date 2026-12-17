@@ -1,9 +1,8 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 import uvicorn
-from app.core.exceptions import AppError
+from app.core.error_handlers import build_exception_handlers
 from backend.app.core.config import settings
 from backend.app.core.logging import configure_logging, get_logger
 
@@ -26,6 +25,7 @@ app = FastAPI(
     title=settings.app.name,
     debug=settings.app.debug,
     lifespan=lifespan,
+    exception_handlers=build_exception_handlers(),
 )
 
 @app.get("/", summary="服务根路径")
@@ -42,17 +42,8 @@ async def health_check() -> dict[str,str]:
     logger.info("健康检查接口调用成功")
     return {"status": "ok"}
 
-# 全局异常处理器
-@app.exception_handler(AppError)
-def handle_exception(request: Request, ex: AppError):
-    logger.error(f"处理异常, 请求路径: {request.url}, 异常信息: {ex}")
-    return JSONResponse(
-        status_code=ex.status_code,  # http状态码
-        content={
-            "code": ex.code,         # 错误码
-            "message": ex.message    # 错误信息
-        }
-    )
+# 全局异常处理器已通过 exception_handlers 构造参数注入
+# （见 app.core.error_handlers），覆盖业务异常、HTTP异常、参数校验与未知异常兜底
 
 from app.modules.product.router import router as product_router
 from app.modules.chat_threads.router import router as chat_router
