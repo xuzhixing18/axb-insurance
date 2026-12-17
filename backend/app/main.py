@@ -1,4 +1,11 @@
+import sys
 from contextlib import asynccontextmanager
+
+from app.agent.insurance_advisor import init_insurance_advisor
+from app.infra.checkpointer import (
+    close_checkpointer,
+    init_checkpointer,
+)
 
 from fastapi import FastAPI
 import uvicorn
@@ -16,8 +23,12 @@ async def lifespan(app:FastAPI):
     from backend.app.infra.database import check_database, close_database
     try:
         await check_database()
+        checkpointer = await init_checkpointer()
+        # 初始化保险顾问Agent
+        app.state.agent = init_insurance_advisor(checkpointer)
         yield
     finally:
+        await close_checkpointer()
         await close_database()
 
 
@@ -44,13 +55,17 @@ async def health_check() -> dict[str,str]:
 
 # 全局异常处理器已通过 exception_handlers 构造参数注入
 # （见 app.core.error_handlers），覆盖业务异常、HTTP异常、参数校验与未知异常兜底
-
 from app.modules.product.router import router as product_router
 from app.modules.chat_threads.router import router as chat_router
 app.include_router(product_router)
 app.include_router(chat_router)
 
-
+# Windows 下 Psycopg 的异步连接不能运行在 ProactorEventLoop 上，必须使用 SelectorEventLoop。
+# 而当前版本的 Uvicorn 会在 Windows 下显式创建 ProactorEventLoop，从而绕过全局事件循环策略。
 if __name__ == "__main__":
-    uvicorn.run("backend.app.main:app", host=settings.app.host, port=settings.app.port, reload=False)
+    uvicorn.run(
+        "backend.app.main:app", host=settings.app.host,
+        port=settings.app.port, reload=False,
+        loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto"
+    )
 

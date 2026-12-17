@@ -59,9 +59,13 @@ class DatabaseSettings(EnvSettings):
 
 class LLMSettings(EnvSettings):
     """模型相关配置"""
-    chat_model: str = Field(alias="QWEN_MODEL_ID", default="qwen3.8-flash")
+    qwen_model: str = Field(alias="QWEN_MODEL", default="qwen3.8-flash")
     qwen_api_key: str = Field(alias="QWEN_API_KEY")
     qwen_base_url: str = Field(alias="QWEN_BASE_URL")
+
+    ds_model: str = Field(alias="DEEPSEEK_MODEL", default="deepseek-flash")
+    ds_api_key: str = Field(alias="DEEPSEEK_API_KEY")
+    ds_base_url: str = Field(alias="DEEPSEEK_BASE_URL")
 
 class LoggingSettings(EnvSettings):
     """日志相关配置"""
