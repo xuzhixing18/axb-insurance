@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from sqlalchemy import ARRAY, BigInteger, Numeric, String, Text, SMALLINT
 from sqlalchemy.orm import Mapped, mapped_column
-from backend.app.common.models import Base, CreateAtMixin, UpdateAtMixin
+from app.common.models import Base, CreateAtMixin, UpdateAtMixin
 
 class Product(Base, CreateAtMixin, UpdateAtMixin):
     """保险产品"""

@@ -10,8 +10,8 @@ from app.infra.checkpointer import (
 from fastapi import FastAPI
 import uvicorn
 from app.core.error_handlers import build_exception_handlers
-from backend.app.core.config import settings
-from backend.app.core.logging import configure_logging, get_logger
+from app.core.config import settings
+from app.core.logging import configure_logging, get_logger
 
 configure_logging(settings.logging.level)
 logger = get_logger(__name__)
@@ -20,7 +20,7 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app:FastAPI):
     logger.info(f"{settings.app.name}应用启动中,正在初始化...")
-    from backend.app.infra.database import check_database, close_database
+    from app.infra.database import check_database, close_database
     try:
         await check_database()
         checkpointer = await init_checkpointer()

@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from pydantic import field_validator
 
-from backend.app.common.schemas import BaseSchema
+from app.common.schemas import BaseSchema
 
 
 class ProductResponse(BaseSchema):

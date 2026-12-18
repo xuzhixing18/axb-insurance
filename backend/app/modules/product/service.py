@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Product
-from .repository import ProductRepository
+from app.modules.product.models import Product
+from app.modules.product.repository import ProductRepository
 from decimal import Decimal
 
 class ProductService:

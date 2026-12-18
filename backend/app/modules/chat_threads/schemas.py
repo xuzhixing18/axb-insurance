@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from pydantic import field_validator, Field
-from backend.app.common.schemas import BaseSchema
+from app.common.schemas import BaseSchema
 from typing import Literal
 from pydantic import BaseModel
 

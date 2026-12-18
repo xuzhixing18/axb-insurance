@@ -1,7 +1,7 @@
 from sqlalchemy import BigInteger, SMALLINT, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.app.common.models import Base, CreateAtMixin, UpdateAtMixin
+from app.common.models import Base, CreateAtMixin, UpdateAtMixin
 from app.modules.user.enums import UserStatus
 
 

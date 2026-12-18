@@ -2,7 +2,7 @@ from uuid import uuid4, UUID
 from sqlalchemy import BigInteger, String
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from backend.app.common.models import Base, CreateAtMixin, UpdateAtMixin
+from app.common.models import Base, CreateAtMixin, UpdateAtMixin
 
 class ChatThread(Base, CreateAtMixin, UpdateAtMixin):
     """用户与智能客服的会话元数据"""
