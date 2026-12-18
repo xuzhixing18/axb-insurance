@@ -163,7 +163,7 @@ event_stream = self.agent.astream_events(
 - **interrupt（方案确认）与 additional_info 事件**：前端契约已预留解析（`api.ts` 的 `onInterrupt`/`onAdditionalInfo`），当前 Agent `tools=[]` 尚未产出这两类事件；待方案保存工具链接入后，只需在 pump 中识别对应 LangGraph 事件并编码新帧类型，架构无需调整。
 - **decision 输入**（审批流重放）：前端 `streamChat` 已支持传 `decision`，后端 `ChatRequest` 暂未接收，随 interrupt 能力一并实现。
 - **心跳帧计时语义**：当前为固定间隔（每 15s 一发），非"距上次输出 15s"语义；token 流活跃时偶发注释帧，开销可忽略。
-- **会话历史接口**：`GET /chat-threads/{thread_id}/messages` 仍待实现（详见 `项目说明文档.md` 7.2）。
+- **会话历史接口**：`GET /chat-threads/{thread_id}/history` 仍待实现（详见 `项目说明文档.md` 7.2）。
 
 ---
 

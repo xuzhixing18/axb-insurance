@@ -1,17 +1,20 @@
 from uuid import UUID
 
+from langchain_core.messages import AIMessage, HumanMessage
+from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import ChatThread
-from .repository import ChatThreadRepository
-from ...core.exceptions import ChatThreadsNotFoundError
-
+from app.core.exceptions import ChatThreadsNotFoundError
+from app.modules.chat_threads.models import ChatThread
+from app.modules.chat_threads.repository import ChatThreadRepository
+from app.modules.chat_threads.schemas import ChatHistoryResponse, ChatMessageResponse
 
 class ChatThreadService:
 
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, agent: CompiledStateGraph):
         self.session = session
         self.repo = ChatThreadRepository(session)
+        self.agent = agent
 
     async def add(self, user_id: int, title: str) -> ChatThread:
         chat_thread = ChatThread(user_id=user_id, title=title)
@@ -40,8 +43,38 @@ class ChatThreadService:
 
     async def delete(self, user_id: int, thread_id: UUID) -> None:
         """删除会话"""
-        async with self.session.begin():
+        async with (self.session.begin()):
             chat_thread = await self.repo.check_owner(thread_id, user_id)
             if not chat_thread:
                 raise ChatThreadsNotFoundError(thread_id)
+
+            await self.agent.checkpointer.adelete_thread(str(thread_id))
             await self.repo.delete(chat_thread)
+
+    async def get_chat_history(self, thread_id: UUID, user_id: int) -> ChatHistoryResponse:
+        """获取会话历史"""
+
+        # 1.校验会话归属
+        chat_thread = await self.repo.check_owner(thread_id, user_id)
+        if not chat_thread:
+            raise ChatThreadsNotFoundError(thread_id)
+
+        # 2.构造LangGraph运行时配置(thread_id是checkpointer定位会话状态的唯一标识)
+        config = {"configurable": {"thread_id": str(thread_id)}}
+        # 3.异步读取Agent最新的状态快照
+        snapshot = await self.agent.aget_state(config)
+        # 4.将 LangChain 消息映射为前端契约的 {role, content} 列表
+        msg_list = []
+        for msg in snapshot.values.get("messages", []):
+            if isinstance(msg, HumanMessage):
+                role = "user"
+            elif isinstance(msg, AIMessage):
+                role = "assistant"
+            else:
+                continue
+
+            # 用 .text 取纯文本：兼容 content 为块列表的情况，空内容消息直接跳过
+            if msg.text:
+                msg_list.append(ChatMessageResponse(role=role, content=msg.text))
+
+        return ChatHistoryResponse(thread_id=thread_id, messages=msg_list)

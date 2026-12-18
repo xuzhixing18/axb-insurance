@@ -216,7 +216,7 @@ export function createChatThread(title = '保险咨询'): Promise<ChatThread> {
 }
 
 export function getChatHistory(threadId: string): Promise<ChatHistory> {
-  return agentRequest<ChatHistory>(`/chat-threads/${threadId}/messages`);
+  return agentRequest<ChatHistory>(`/chat-threads/${threadId}/history`);
 }
 
 export function renameChatThread(threadId: string, title: string): Promise<ChatThread> {

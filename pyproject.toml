@@ -9,6 +9,7 @@ dependencies = [
     "fastapi>=0.168.0",
     "ipykernel>=7.4.0",
     "langchain>=1.7.0",
+    "langchain-core>=1.9.5",
     "langchain-deepseek>=1.2.1",
     "langgraph-checkpoint-postgres>=3.3.0",
     "psycopg[binary,pool]>=3.3.10",
