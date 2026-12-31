@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from fastapi.encoders import jsonable_encoder
 from langchain_core.tools import tool
@@ -6,6 +9,10 @@ from app.infra.database import AsyncSessionFactory
 from app.modules.product.models import Product
 from app.modules.product.service import ProductService
 
+if TYPE_CHECKING:
+    # 仅用于类型标注：既避免启动阶段导入 app.rag 包提前初始化 Milvus/Embedding，
+    # 也避免用 "rag.*" 顶层前缀二次加载模型导致 parent_chunks 表重复注册
+    from app.rag.models import ParentChunk
 
 @tool
 async def query_candidate_products(
@@ -27,3 +34,29 @@ async def query_candidate_products(
         products: list[Product] = await service.list_candidates(categories, premium_min, category_limit)
         # 返回产品列表的JSON格式
         return jsonable_encoder(products)
+
+
+@tool
+async def retrieve_insurance_clause(
+    query: str, k: int, product_id: int
+):
+    """查询指定保险产品的条款内容。
+
+    Args:
+        query: 需要从保险条款中查询的问题
+        k: 返回的文档的数量
+        product_id: 保险产品id
+    """
+
+    # 1.导入Retriever（延迟导入，避免启动阶段就建立 Milvus 连接）
+    from app.rag import retriever
+
+    # 2.检索
+    chunks: list[ParentChunk] = await retriever.retrieve(query, k, product_id)
+
+    # 3.把查询到的ParentChunk变成字符串
+    results = [
+        f"条款章节: {chunk.section_path}\n 保险条款内容:{chunk.content}"
+        for chunk in chunks
+    ]
+    return results

@@ -80,12 +80,34 @@ class AuthSettings(EnvSettings):
         description="access token 有效期（分钟）"
     )
 
+class RAGSettings(EnvSettings):
+    """RAG相关配置"""
+    mineru_token: str = Field(alias="MINERU_TOKEN")
+
+    bge_model: str = Field(alias="BGE_MODEL", default="BAAI/bge-m3")
+    bge_base_url: str = Field(alias="BGE_BASE_URL", default="")
+    bge_api_key: str = Field(alias="BGE_API_KEY", default="")
+    bge_dimensions: int = Field(alias="BGE_DIMENSIONS", default=1024)
+
+    reranker_model: str = Field(alias="RERANKER_MODEL", default="BAAI/bge-reranker-v2-m3")
+    reranker_base_url: str = Field(alias="RERANKER_BASE_URL", default="")
+    reranker_api_key: str = Field(alias="RERANKER_API_KEY", default="")
+    
+    milvus_host: str = Field(alias="MILVUS_HOST", default="127.0.0.1")
+    milvus_port: int = Field(alias="MILVUS_PORT", default=19530)
+
+    @computed_field
+    @property
+    def milvus_url(self) -> str:
+        return f"http://{self.milvus_host}:{self.milvus_port}"
+
 class Settings(BaseSettings):
     app: AppSettings = Field(default_factory=AppSettings)
     db: DatabaseSettings = Field(default_factory=DatabaseSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
+    rag: RAGSettings = Field(default_factory=RAGSettings)
 
 # 项目启动直接初始化
 settings = Settings()

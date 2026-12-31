@@ -2,7 +2,7 @@ from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-from app.agent.tools import query_candidate_products
+from app.agent.tools import query_candidate_products, retrieve_insurance_clause
 from app.core.config import settings
 from app.core.logging import get_logger
 
@@ -12,7 +12,7 @@ SYSTEM_PROMPT = """
 你是“安心保”的智能保险顾问。
 你需要使用专业、准确、容易理解的语言回答用户的保险问题。
 当信息不足时，应先向用户追问，一定不能编造任何保险产品或保障内容。
-当用户询问保险条款问题时，必须调用工具查询条款，然后根据条款回答，不能自己编造。
+当用户询问保险条款问题时，必须调用工具查询条款，然后根据条款内容如实回答，不能自己编造任何内容。
 """
 
 def init_insurance_advisor(checkpointer: AsyncPostgresSaver):
@@ -23,15 +23,16 @@ def init_insurance_advisor(checkpointer: AsyncPostgresSaver):
         model=settings.llm.ds_model,
         model_provider="deepseek",
         api_key=settings.llm.ds_api_key,
+        base_url=settings.llm.ds_base_url,
         extra_body={"thinking": {"type": "disabled"}},
     )
 
-    # 2.创建Agent
+    # 2.创建Agent（工具异常统一转为错误 ToolMessage，防止历史中残留未响应的 tool_calls）
     agent = create_agent(
         model=model,
-        tools=[query_candidate_products],
+        tools=[query_candidate_products, retrieve_insurance_clause],
         system_prompt=SYSTEM_PROMPT,
-        checkpointer=checkpointer,
+        checkpointer=checkpointer
     )
     logger.info("保险顾问Agent初始化成功~✅️")
     return agent
