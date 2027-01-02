@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 from uuid import UUID
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,6 +61,15 @@ class ChatService:
         async for frame in self._iter_response_frames(request):
             yield frame
 
+    async def _read_final_reply(self, config: dict[str, Any]) -> str:
+        """从本轮 checkpoint 最终状态取最后一条 AI 回复文本（非流式节点的兜底）。"""
+        snapshot = await self.agent.aget_state(config)
+        messages = (snapshot.values or {}).get("messages", [])
+        for message in reversed(messages):
+            if isinstance(message, AIMessage) and not message.tool_calls and message.text:
+                return message.text
+        return ""
+
     async def _iter_response_frames(self, request: ChatRequest) -> AsyncIterator[str]:
         """把 Agent 事件流编码为 SSE 帧序列，附带心跳与错误帧。
 
@@ -68,21 +77,36 @@ class ChatService:
         主循环只负责“取帧 -> 转发”，无超时逻辑，职责单一。
         队列元素约定：str=SSE 帧，None=流结束哨兵（不会与任何帧文本冲突）。
         """
+        config = {"configurable": {"thread_id": str(request.thread_id)}}
         event_stream = self.agent.astream_events(
             {"messages": [HumanMessage(content=request.message)]},
-            {"configurable": {"thread_id": str(request.thread_id)}},
+            config,
             version="v2",
         )
         queue: asyncio.Queue[str | None] = asyncio.Queue()
 
         async def pump() -> None:
+            streamed = False
             try:
                 async for event in event_stream:
                     if event["event"] != "on_chat_model_stream":
                         continue
+                    # 意图识别节点使用非流式调用，其模型事件不应展示给用户
+                    if event.get("metadata", {}).get("langgraph_node") == "route":
+                        continue
                     content = event["data"]["chunk"].content
                     if isinstance(content, str) and content:
+                        streamed = True
                         await queue.put(_sse_event("message", content))
+                # 静态节点（chitchat/占位工作流等）直接产出 AIMessage，不会产生
+                # on_chat_model_stream 事件；未流式输出过 token 时从最终状态补发整段回复，
+                # 否则前端收不到任何 message 帧
+                if not streamed:
+                    reply = await self._read_final_reply(config)
+                    if reply:
+                        await queue.put(_sse_event("message", reply))
+                    else:
+                        await queue.put(_sse_event("error", {"message": "暂时无法提供服务，请稍后重试"}))
                 await queue.put(None)
             except Exception:
                 # 在异常上下文中记录完整堆栈，对外只暴露友好错误帧

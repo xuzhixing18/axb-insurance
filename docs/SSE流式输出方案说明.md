@@ -132,14 +132,15 @@ event_stream = self.agent.astream_events(
 
 ## 6. 关键设计要点清单
 
-1. **token 粒度直出**：`on_chat_model_stream` 事件中 `chunk.content` 为非空 `str` 才发帧，空块（如思考模式残留）跳过。
-2. **前置校验在响应前**：所有可失败逻辑（归属校验）必须在路由 handler 返回 `StreamingResponse` 之前执行完毕。
-3. **生成器内部不抛业务异常**：流中错误统一转 `event: error` 帧；`finally` 是唯一的资源回收出口。
-4. **JSON 转义保证分帧安全**：`json.dumps(ensure_ascii=False)` 转义换行，帧永远单行 data。
-5. **协议与前端契约双向注释**：`service.py` docstring 与 `api.ts` 解析器互相注明对方约定，改动必须同步。
-6. **哨兵类型安全**：队列 `str | None`，`None` 不会与任何帧文本冲突；消费循环零分支。
-7. **心跳间隔为模块常量**：`HEARTBEAT_INTERVAL_SECONDS = 15.0`，调整不侵入业务逻辑。
-8. **前端配合**：`streamChat` 解析到 `error` 事件抛 `ApiError`；出错或中断时 `reader.cancel()` 释放后端流连接。
+1. **token 粒度直出**：`on_chat_model_stream` 事件中 `chunk.content` 为非空 `str` 才发帧，空块（如思考模式残留）跳过；`langgraph_node == "route"` 的模型事件（意图识别）一律过滤，不展示给用户。
+2. **静态节点回复兜底**：编排图里 chitchat/占位工作流等节点直接返回 `AIMessage`，不会产生 `on_chat_model_stream` 事件；若本轮未流出任何 token，pump 在流结束后 `aget_state` 读最终状态，取最后一条无 `tool_calls` 的 `AIMessage.text` 补发一条 `message` 帧（仍为空则发 `error` 帧）。
+3. **前置校验在响应前**：所有可失败逻辑（归属校验）必须在路由 handler 返回 `StreamingResponse` 之前执行完毕。
+4. **生成器内部不抛业务异常**：流中错误统一转 `event: error` 帧；`finally` 是唯一的资源回收出口。
+5. **JSON 转义保证分帧安全**：`json.dumps(ensure_ascii=False)` 转义换行，帧永远单行 data。
+6. **协议与前端契约双向注释**：`service.py` docstring 与 `api.ts` 解析器互相注明对方约定，改动必须同步。
+7. **哨兵类型安全**：队列 `str | None`，`None` 不会与任何帧文本冲突；消费循环零分支。
+8. **心跳间隔为模块常量**：`HEARTBEAT_INTERVAL_SECONDS = 15.0`，调整不侵入业务逻辑。
+9. **前端配合**：`streamChat` 解析到 `error` 事件抛 `ApiError`；出错或中断时 `reader.cancel()` 释放后端流连接。
 
 ---
 
