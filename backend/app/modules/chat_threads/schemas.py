@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import field_validator, Field
 from app.common.schemas import BaseSchema
-from typing import Literal
+from typing import Any, Literal
 from pydantic import BaseModel
 
 class ChatThreadCreate(BaseSchema):
@@ -30,6 +30,8 @@ class ChatMessageResponse(BaseModel):
 
     role: Literal["user", "assistant"]
     content: str
+    # 附加信息（当前仅助手回复有条款引用来源：{"clause_sources": [...]}），前端 normalizeHistoryMessages 消费
+    additional_info: dict[str, Any] | None = None
 
 
 class ChatHistoryResponse(BaseModel):

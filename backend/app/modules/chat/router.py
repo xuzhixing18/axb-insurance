@@ -25,9 +25,10 @@ async def chat_stream(request: ChatRequest,
     """以 SSE（text/event-stream）逐 token 流式返回 Agent 回复。
 
     事件协议（与前端 api.ts 的 SSE 解析器对齐）：
-      event: message  data: "<回复片段JSON字符串>" —— 回复增量
-      event: error    data: {"message": "错误说明"}  —— 流式期间出错
-      : keep-alive                                   —— 心跳注释，客户端应忽略
+      event: message          data: "<回复片段JSON字符串>"        —— 回复增量
+      event: additional_info  data: {"clause_sources": [...]}   —— 条款引用来源
+      event: error            data: {"message": "错误说明"}       —— 流式期间出错
+      : keep-alive                                               —— 心跳注释，客户端应忽略
     回复完成后服务端关闭连接，客户端以读到 EOF 判定结束。
     """
     # 归属校验必须在响应开始前完成：Starlette 会先发送响应头再迭代生成器，

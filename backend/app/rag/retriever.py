@@ -17,10 +17,12 @@ class ParentChunkRetriever:
             expr=f"product_id == {product_id}",
         )
 
-        # 2.从子块中拿到parent_id，并且去重
+        # 2.从子块中拿到parent_id，并且去重（过滤缺失parent_id的子块）
         parent_ids = list(
             dict.fromkeys(
-                child.metadata.get("parent_id") for child in child_chunks
+                parent_id
+                for child in child_chunks
+                if (parent_id := child.metadata.get("parent_id"))
             )
         )
         if not parent_ids:
@@ -39,10 +41,11 @@ class ParentChunkRetriever:
             for parent in parents
         }
 
-        # 4.2.遍历parent_ids，逐一找到的parentChunk按照语义相似度排序
+        # 4.2.遍历parent_ids，逐一找到的parentChunk按照语义相似度排序（跳过库中缺失的父块）
         parent_chunks = [
-            parent_id_dict.get(id)
-            for id in parent_ids
+            parent
+            for parent_id in parent_ids
+            if (parent := parent_id_dict.get(parent_id)) is not None
         ]
 
         return parent_chunks

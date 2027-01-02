@@ -5,10 +5,11 @@ from collections.abc import AsyncIterator
 from typing import Any
 from uuid import UUID
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.citations import last_turn_sources
 from app.core.exceptions import ChatThreadsNotFoundError
 from app.core.logging import get_logger
 from app.modules.chat.schemas import ChatRequest
@@ -27,6 +28,14 @@ _KEEP_ALIVE_FRAME = ": keep-alive\n\n"
 def _sse_event(event: str, payload: Any) -> str:
     """编码一帧 SSE 事件；payload 经 JSON 序列化（换行被转义，帧内安全）。"""
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _last_ai_reply(messages: list[BaseMessage]) -> str:
+    """取最后一条最终 AI 回复文本（非流式节点的兜底）。"""
+    for message in reversed(messages):
+        if isinstance(message, AIMessage) and not message.tool_calls and message.text:
+            return message.text
+    return ""
 
 
 class ChatService:
@@ -53,22 +62,19 @@ class ChatService:
 
         前置条件：已通过 ensure_thread_owner 完成会话归属校验。
         帧协议（与前端 api.ts 的 SSE 解析器严格对齐）：
-          event: message  data: "<token JSON字符串>"  —— 回复增量，前端逐段拼接
-          event: error    data: {"message": "..."}     —— 流式期间出错，前端抛错
-          : keep-alive                                  —— 心跳注释，前端忽略
+          event: message            data: "<token JSON字符串>"  —— 回复增量，前端逐段拼接
+          event: additional_info    data: {"clause_sources": [...]} —— 条款引用来源，前端挂到本条回复
+          event: error              data: {"message": "..."}         —— 流式期间出错，前端抛错
+          : keep-alive                                            —— 心跳注释，前端忽略
         回复完成时服务端直接关闭连接，前端以读流读到 EOF 判定结束。
         """
         async for frame in self._iter_response_frames(request):
             yield frame
 
-    async def _read_final_reply(self, config: dict[str, Any]) -> str:
-        """从本轮 checkpoint 最终状态取最后一条 AI 回复文本（非流式节点的兜底）。"""
+    async def _read_final_messages(self, config: dict[str, Any]) -> list[BaseMessage]:
+        """读取本轮 checkpoint 最终状态中的消息列表。"""
         snapshot = await self.agent.aget_state(config)
-        messages = (snapshot.values or {}).get("messages", [])
-        for message in reversed(messages):
-            if isinstance(message, AIMessage) and not message.tool_calls and message.text:
-                return message.text
-        return ""
+        return (snapshot.values or {}).get("messages", [])
 
     async def _iter_response_frames(self, request: ChatRequest) -> AsyncIterator[str]:
         """把 Agent 事件流编码为 SSE 帧序列，附带心跳与错误帧。
@@ -101,12 +107,19 @@ class ChatService:
                 # 静态节点（chitchat/占位工作流等）直接产出 AIMessage，不会产生
                 # on_chat_model_stream 事件；未流式输出过 token 时从最终状态补发整段回复，
                 # 否则前端收不到任何 message 帧
+                messages = await self._read_final_messages(config)
                 if not streamed:
-                    reply = await self._read_final_reply(config)
+                    reply = _last_ai_reply(messages)
                     if reply:
                         await queue.put(_sse_event("message", reply))
                     else:
                         await queue.put(_sse_event("error", {"message": "暂时无法提供服务，请稍后重试"}))
+
+                # 条款引用溯源：本轮 retrieve_insurance_clause 工具产出的来源（ToolMessage.artifact）
+                # 归属到本轮最终回复，以 additional_info 帧下发，前端渲染角标与引用来源
+                sources = last_turn_sources(messages)
+                if sources:
+                    await queue.put(_sse_event("additional_info", {"clause_sources": sources}))
                 await queue.put(None)
             except Exception:
                 # 在异常上下文中记录完整堆栈，对外只暴露友好错误帧

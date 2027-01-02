@@ -36,11 +36,13 @@ async def query_candidate_products(
         return jsonable_encoder(products)
 
 
-@tool
+@tool(response_format="content_and_artifact")
 async def retrieve_insurance_clause(
     query: str, k: int, product_id: int
-):
+) -> tuple[str, dict]:
     """查询指定保险产品的条款内容。
+
+    返回内容中每条条款都带有来源编号（如 [S1a2b3c]），回答引用条款时必须标注对应编号。
 
     Args:
         query: 需要从保险条款中查询的问题
@@ -54,9 +56,31 @@ async def retrieve_insurance_clause(
     # 2.检索
     chunks: list[ParentChunk] = await retriever.retrieve(query, k, product_id)
 
-    # 3.把查询到的ParentChunk变成字符串
-    results = [
-        f"条款章节: {chunk.section_path}\n 保险条款内容:{chunk.content}"
-        for chunk in chunks
-    ]
-    return results
+    # 3.拼装两部分数据：
+    #    - content：给模型阅读的条款文本，每条带来源编号，便于回答时内联标注
+    #    - artifact：给前端的结构化来源，保存在 ToolMessage.artifact 中，不进入模型上下文
+    texts: list[str] = []
+    sources: list[dict] = []
+    for chunk in chunks:
+        if chunk is None:
+            continue
+        source_id = f"S{chunk.id.hex[:6]}"
+        section_path = " > ".join(chunk.section_path or [])
+        texts.append(
+            f"[{source_id}] 条款文件: {chunk.clause_name}\n"
+            f"条款章节: {section_path}\n"
+            f"保险条款内容: {chunk.content}"
+        )
+        sources.append(
+            {
+                "source_id": source_id,
+                "clause_name": chunk.clause_name.removesuffix(".pdf"),
+                "section_path": chunk.section_path,
+                "content": chunk.content,
+                "clause_no": None,
+                "product_id": chunk.product_id,
+            }
+        )
+
+    content = "\n\n".join(texts) or "未检索到相关条款内容。"
+    return content, {"sources": sources}

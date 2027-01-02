@@ -4,6 +4,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.citations import map_assistant_sources
 from app.core.exceptions import ChatThreadsNotFoundError
 from app.modules.chat_threads.models import ChatThread
 from app.modules.chat_threads.repository import ChatThreadRepository
@@ -63,9 +64,12 @@ class ChatThreadService:
         config = {"configurable": {"thread_id": str(thread_id)}}
         # 3.异步读取Agent最新的状态快照
         snapshot = await self.agent.aget_state(config)
-        # 4.将 LangChain 消息映射为前端契约的 {role, content} 列表
+        # 4.将 LangChain 消息映射为前端契约的 {role, content, additional_info} 列表
+        messages = (snapshot.values or {}).get("messages", [])
+        # 按消息下标投影每条助手回复引用的条款来源（从 ToolMessage.artifact 重建）
+        sources_by_index = map_assistant_sources(messages)
         msg_list = []
-        for msg in snapshot.values.get("messages", []):
+        for index, msg in enumerate(messages):
             if isinstance(msg, HumanMessage):
                 role = "user"
             elif isinstance(msg, AIMessage):
@@ -75,6 +79,13 @@ class ChatThreadService:
 
             # 用 .text 取纯文本：兼容 content 为块列表的情况，空内容消息直接跳过
             if msg.text:
-                msg_list.append(ChatMessageResponse(role=role, content=msg.text))
+                sources = sources_by_index.get(index)
+                msg_list.append(
+                    ChatMessageResponse(
+                        role=role,
+                        content=msg.text,
+                        additional_info={"clause_sources": sources} if sources else None,
+                    )
+                )
 
         return ChatHistoryResponse(thread_id=thread_id, messages=msg_list)
