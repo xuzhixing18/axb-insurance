@@ -1,7 +1,7 @@
 import sys
 from contextlib import asynccontextmanager
 
-from app.agent.insurance_advisor import init_insurance_advisor
+from app.agent.orchestrator import init_insurance_orchestrator
 from app.infra.checkpointer import (
     close_checkpointer,
     init_checkpointer,
@@ -25,7 +25,7 @@ async def lifespan(app:FastAPI):
         await check_database()
         checkpointer = await init_checkpointer()
         # 初始化保险顾问Agent,将其保存到FastAPI的全局State中,任何进入FastAPI的请求都共享该State
-        app.state.agent = init_insurance_advisor(checkpointer)
+        app.state.agent = init_insurance_orchestrator(checkpointer)
         yield
     finally:
         await close_checkpointer()

@@ -15,7 +15,7 @@ SYSTEM_PROMPT = """
 当用户询问保险条款问题时，必须调用工具查询条款，然后根据条款内容如实回答，不能自己编造任何内容。
 """
 
-def init_insurance_advisor(checkpointer: AsyncPostgresSaver):
+def init_insurance_advisor():
     """初始化保险顾问Agent"""
 
     # 1.初始化模型
@@ -32,7 +32,8 @@ def init_insurance_advisor(checkpointer: AsyncPostgresSaver):
         model=model,
         tools=[query_candidate_products, retrieve_insurance_clause],
         system_prompt=SYSTEM_PROMPT,
-        checkpointer=checkpointer
+        # 让保险顾问Agent子图在同一个对话线程的多次调用之间，能够记住并累积自己的历史状态，而不是每次被调用时都“失忆”重来
+        checkpointer=True
     )
     logger.info("保险顾问Agent初始化成功~✅️")
     return agent
