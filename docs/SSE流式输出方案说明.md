@@ -58,6 +58,7 @@ FastAPI StreamingResponse ── 主循环（取帧 → yield，职责单一）
 | 帧 | 格式 | 用途 |
 |---|---|---|
 | 回复增量 | `event: message` + `data: "<token JSON字符串>"` | 前端 JSON.parse 后直接拼接到打字机 |
+| 条款引用来源 | `event: additional_info` + `data: {"clause_sources": [...]}` | 流结束后下发本条回复的条款来源，前端挂到消息并渲染角标/引用列表 |
 | 流中错误 | `event: error` + `data: {"message": "..."}` | 前端解析后抛 `ApiError` 展示 |
 | 心跳 | `: keep-alive`（SSE 注释帧） | 保活连接，前端自动忽略 |
 
@@ -141,6 +142,7 @@ event_stream = self.agent.astream_events(
 7. **哨兵类型安全**：队列 `str | None`，`None` 不会与任何帧文本冲突；消费循环零分支。
 8. **心跳间隔为模块常量**：`HEARTBEAT_INTERVAL_SECONDS = 15.0`，调整不侵入业务逻辑。
 9. **前端配合**：`streamChat` 解析到 `error` 事件抛 `ApiError`；出错或中断时 `reader.cancel()` 释放后端流连接。
+10. **条款引用溯源（additional_info）**：`retrieve_insurance_clause` 以 `response_format="content_and_artifact"` 返回两部分——给模型阅读的带 `[Sxxxxxx]` 编号的条款文本，以及结构化来源存入 `ToolMessage.artifact["sources"]`（不进模型上下文、随 checkpoint 持久化）。pump 在流结束后读取最终状态，经 `citations.last_turn_sources` 把本轮检索到的来源归属到最终回复，以 `additional_info` 帧下发 `{"clause_sources": [...]}`；payload 必须是对象而非裸数组（前端会把裸数组误判为 products）。历史接口复用同一投影逻辑 `map_assistant_sources`，保证刷新页面后引用不丢失。
 
 ---
 
@@ -161,10 +163,10 @@ event_stream = self.agent.astream_events(
 
 ## 8. 未来扩展与已知限制
 
-- **interrupt（方案确认）与 additional_info 事件**：前端契约已预留解析（`api.ts` 的 `onInterrupt`/`onAdditionalInfo`），当前 Agent `tools=[]` 尚未产出这两类事件；待方案保存工具链接入后，只需在 pump 中识别对应 LangGraph 事件并编码新帧类型，架构无需调整。
+- **interrupt（方案确认）事件**：前端契约已预留解析（`api.ts` 的 `onInterrupt`），待方案保存工具链接入后，只需在 pump 中识别对应 LangGraph 事件并编码新帧类型，架构无需调整（`additional_info` 事件已随条款引用溯源实现，见第 6 节要点 10）。
 - **decision 输入**（审批流重放）：前端 `streamChat` 已支持传 `decision`，后端 `ChatRequest` 暂未接收，随 interrupt 能力一并实现。
 - **心跳帧计时语义**：当前为固定间隔（每 15s 一发），非"距上次输出 15s"语义；token 流活跃时偶发注释帧，开销可忽略。
-- **会话历史接口**：`GET /chat-threads/{thread_id}/history` 仍待实现（详见 `项目说明文档.md` 7.2）。
+- **会话历史接口**：`GET /chat-threads/{thread_id}/history` 已实现，并通过 `citations.map_assistant_sources` 重建每条助手回复的 `additional_info`（见 `项目说明文档.md` 7.1）。
 
 ---
 
@@ -175,7 +177,9 @@ event_stream = self.agent.astream_events(
 | `backend/app/modules/chat/service.py` | 流式核心：`ensure_thread_owner` + `stream_chat` + `_iter_response_frames`（pump/heartbeat/队列） |
 | `backend/app/modules/chat/router.py` | SSE 端点：前置校验 + `StreamingResponse` 头配置 |
 | `backend/app/modules/chat/schemas.py` | `ChatRequest`（thread_id + message） |
-| `backend/app/agent/insurance_advisor.py` | Agent 初始化（`create_agent` + checkpointer） |
+| `backend/app/agent/insurance_advisor.py` | Agent 初始化（`create_agent` + checkpointer + 引用标注约束） |
+| `backend/app/agent/tools.py` | `retrieve_insurance_clause` 工具：`content_and_artifact` 返回带 `[Sxxxxxx]` 编号的条款文本 + 结构化来源 |
+| `backend/app/agent/citations.py` | 引用溯源投影：`map_assistant_sources`（按消息下标绑定来源）/ `last_turn_sources`（SSE 末轮来源） |
 | `frontend/src/api.ts` | `streamChat` SSE 解析器（message/interrupt/additional_info/error） |
 | `frontend/src/AdvisorPage.tsx` | 打字机渲染（`appendAssistantChunk`） |
 | `docs/项目说明文档.md` | 接口清单（7.1/7.2）与前端契约说明 |
